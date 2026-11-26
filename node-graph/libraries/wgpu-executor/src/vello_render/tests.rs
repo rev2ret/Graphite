@@ -471,7 +471,7 @@ fn compare_curved_gradient_with_cpu(curvatures: [f64; 2], placement: DAffine2, s
 		graphic_types::Graphic::Gradient(item) => graphic_types::Graphic::Gradient(item.with_attribute(ATTR_GRADIENT_SPREAD, spread)),
 		graphic => graphic,
 	};
-	let pixels = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()))?;
+	let pixels = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()))?;
 
 	// The CPU's level at a point on the screen, or `None` where it's unpainted
 	let gradient = GradientStandard::new(curvatures[0], curvatures[1]);
@@ -559,7 +559,7 @@ fn apollonian_gradients_match_their_cpu_evaluation() {
 			panic!("curvatures {curvatures:?} should draw Apollonian circles");
 		};
 		let graphic = curved_black_to_white_gradient(placement, Some(curvatures), GradientModel::Apollonian);
-		let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+		let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 			return;
 		};
 
@@ -593,7 +593,7 @@ fn one_stop_curved_gradients_leave_their_gaps_unpainted() {
 		.with_attribute(ATTR_GRADIENT_START_CURVATURE, radius_curvature(0.6))
 		.with_attribute(ATTR_GRADIENT_END_CURVATURE, radius_curvature(0.6));
 	let graphic = graphic_types::Graphic::Gradient(item);
-	let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 
@@ -611,7 +611,7 @@ fn gradient_presets_render_on_the_gpu_as_their_forms_did() {
 
 	let size = UVec2::new(160, 120);
 	let placement = DAffine2::from_cols(DVec2::new(40., 10.), DVec2::new(-12., 30.), DVec2::new(70., 55.));
-	let render_graphic = |graphic: &graphic_types::Graphic| render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()));
+	let render_graphic = |graphic: &graphic_types::Graphic| render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()));
 
 	for form in [GradientForm::Linear, GradientForm::Radial] {
 		// The brush each form was drawn with before curvatures: the unit line placed without shear, or the unit circle placed as is
@@ -716,7 +716,7 @@ fn render_square_over_backdrop_in(
 	let paints: Vec<graphic_types::Graphic> = effects.iter().flat_map(|operation| operation.drawn_paints().cloned()).collect();
 	let mut draw_paint = |index: usize, scene: &mut VelloSceneBuilder| {
 		if let Some(paint) = paints.get(index) {
-			paint.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default().for_pattern());
+			paint.render_to(scene, DAffine2::IDENTITY, &RenderParams::default().for_pattern());
 		}
 	};
 
@@ -1081,7 +1081,7 @@ fn satins_reshape_each_cast_by_the_contour_before_comparing_them_on_the_cpu_gpu_
 
 	fn render_raster(item: Item<Raster<graphic_types::raster_types::CPU>>, size: UVec2) -> Option<Vec<[u8; 4]>> {
 		let graphic = graphic_types::Graphic::RasterCPU(Box::new(item));
-		render_in_view(size, DAffine2::IDENTITY, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()))
+		render_in_view(size, DAffine2::IDENTITY, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()))
 	}
 
 	// Columns of white content at these alphas, unsoftened, so the casts a pixel to each side of the opaque columns 1, 3, 4, 5, and 7
@@ -1163,7 +1163,7 @@ fn convolution_kernels_filter_endless_gradients_and_colors() {
 	use rendering::{Render, RenderParams};
 
 	let size = UVec2::new(64, 16);
-	let render_graphic = |graphic: Graphic| render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()));
+	let render_graphic = |graphic: Graphic| render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()));
 	let difference = EffectOperation::convolution_kernel("-1 0 1", Some(1.), 128., false);
 
 	// A difference across a gradient from black to white over the view finds its slope, lifted from middle gray by the offset
@@ -1228,7 +1228,7 @@ fn random_fields_match_the_cpu_zoomed_out_and_away_from_the_origin() {
 		let gpu = {
 			let _turn = take_turn();
 			let texture = executor
-				.render_vello(UVec2::splat(width), view, &mut |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()))
+				.render_vello(UVec2::splat(width), view, &mut |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()))
 				.expect("the render succeeds");
 			executor.read_texture_pixels(&texture).expect("the render reads back")
 		};
@@ -1268,7 +1268,7 @@ fn random_fields_stay_in_place_far_from_the_origin() {
 	let graphic = Graphic::ColorList(List::new_from_item(color));
 	let render_at = |x: f64| {
 		render(size, |scene| {
-			graphic.render_to_vello(scene, DAffine2::from_translation(-DVec2::new(x, 16_777_219.)), &RenderParams::default())
+			graphic.render_to(scene, DAffine2::from_translation(-DVec2::new(x, 16_777_219.)), &RenderParams::default())
 		})
 	};
 	let Some(placed) = render_at(33_554_433.) else { return };
@@ -1292,7 +1292,7 @@ fn random_fields_change_endless_colors() {
 	let effects = Effects::from_operations([EffectOperation::Dissolve { opacity: 50., seed: 0 }]);
 	let color = Item::new_from_element(core_types::Color::from_gamma_srgb_channels(0.8, 0.2, 0.4, 1.)).with_attribute(ATTR_EFFECTS, effects);
 	let graphic = Graphic::ColorList(List::new_from_item(color));
-	let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 
@@ -1317,7 +1317,7 @@ fn filters_carry_out_over_endless_colors() {
 	]);
 	let color = Item::new_from_element(core_types::Color::from_gamma_srgb_channels(0.8, 0.2, 0.4, 1.)).with_attribute(ATTR_EFFECTS, effects);
 	let graphic = Graphic::ColorList(List::new_from_item(color));
-	let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 	// Embossing a flat color grays it, and finding the edges of flat gray whitens it, as for a rectangle of it covering the view
@@ -1555,7 +1555,7 @@ fn a_feather_on_a_clipping_base_fades_what_clips_to_it() {
 	let clipped = square(GraphicColor::RED).with_attribute(ATTR_CLIPPING_MASK, true);
 	let graphic = Graphic::VectorList([base, clipped].into_iter().collect());
 
-	let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 	assert_eq!(pixel(&pixels, size, 55, 55), [255, 0, 0, 255], "the clipped square shows fully well within the feather");
@@ -1610,7 +1610,7 @@ fn a_mask_on_a_clipping_base_shapes_what_clips_to_it() {
 	graphics.set_attribute(ATTR_CLIPPING_MASK, 1, true);
 
 	for (name, graphic) in [("vectors", vectors), ("graphics", Graphic::GraphicList(graphics))] {
-		let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+		let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 			return;
 		};
 		assert_eq!(pixel(&pixels, size, 40, 55), [255, 0, 0, 255], "{name}: the clipped square shows over the base's shown half");
@@ -1649,7 +1649,7 @@ fn a_clipping_base_clips_by_its_blur_but_not_by_its_shadow() {
 			}
 			false => Graphic::VectorList([base, clipped].into_iter().collect()),
 		};
-		render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()))
+		render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()))
 	};
 
 	let blur = EffectOperation::Blur {
@@ -1704,7 +1704,7 @@ fn endless_layers_clip_to_the_shape_beneath_them() {
 	];
 	for (name, layer) in layers {
 		let graphic = Graphic::GraphicList([base.clone(), Item::new_from_element(layer)].into_iter().collect());
-		let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+		let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 			return;
 		};
 
@@ -1753,7 +1753,7 @@ fn endless_gradients_pixelate_and_blur_over_the_view() {
 	use rendering::{Render, RenderParams};
 
 	let size = UVec2::new(140, 140);
-	let draw = |graphic: &Graphic| render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()));
+	let draw = |graphic: &Graphic| render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()));
 
 	// A smooth black-to-white ramp across the render bands into cells 10 across, each one color
 	let ramp = core_types::list::Item::new_from_element(Gradient::from(vec![Color::BLACK, Color::WHITE]))
@@ -1786,7 +1786,7 @@ fn paints_with_effects_beyond_their_colors_show_them_within_the_shape() {
 	use vello_gpu::kurbo::Shape;
 
 	let size = UVec2::new(140, 140);
-	let draw = |graphic: &Graphic| render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()));
+	let draw = |graphic: &Graphic| render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()));
 	let square_covered_by = |coverage: Coverage, paint: Graphic| {
 		let mut square = Vector::item_from_bezpath(&Rect::new(20., 20., 120., 120.).to_path(0.1));
 		square.set_attribute(ATTR_APPEARANCE, Appearance::new_single(coverage, paint));
@@ -1910,7 +1910,7 @@ fn a_half_filled_paint_made_opaque_looks_the_same_whether_drawn_by_its_color_or_
 	};
 	for operations in [vec![make_opaque.clone()], vec![make_opaque, blur]] {
 		let count = operations.len();
-		let Some(pixels) = render(size, |scene| filled_square(operations.clone()).render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+		let Some(pixels) = render(size, |scene| filled_square(operations.clone()).render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 			return;
 		};
 		for (x, y) in [(70, 70), (25, 70), (115, 115)] {
@@ -1949,8 +1949,8 @@ fn a_paints_own_blend_mode_composites_within_the_paint_rather_than_onto_what_lie
 	for (coverage, inside) in [(Coverage::new_fill(), (70, 70)), (Coverage::new_stroke(&Stroke::new(10.)), (20, 70))] {
 		let square = shape(Rect::new(20., 20., 120., 120.), coverage, Graphic::Color(green.clone()));
 		let Some(pixels) = render(size, |scene| {
-			background.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default());
-			square.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default());
+			background.render_to(scene, DAffine2::IDENTITY, &RenderParams::default());
+			square.render_to(scene, DAffine2::IDENTITY, &RenderParams::default());
 		}) else {
 			return;
 		};
@@ -2012,7 +2012,7 @@ fn masked_radius_blur_image_maps_blur_by_their_own_adjustments_and_opacity_on_th
 		assert!(worst <= 3, "the {name} map differs from the GPU by up to {worst} levels");
 
 		let graphic = Graphic::RasterCPU(Box::new(item));
-		let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+		let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 			return;
 		};
 		let soft = (118..132).filter(|&x| (10..245).contains(&pixel(&pixels, size, x, 80)[3])).count();
@@ -2505,7 +2505,7 @@ fn masks_cut_what_background_blurs_blur_as_they_cut_the_content() {
 	let graphic = Graphic::RasterCPUList(images);
 
 	let size = UVec2::new(128, 128);
-	let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 
@@ -2563,7 +2563,7 @@ fn masks_trailing_background_blurs_fade_the_copy_with_the_content_as_one_layer_o
 
 	// On the GPU, the opaque content hides the copy, so the faded layer shows half white over each side of the border, blurred or not
 	let size = UVec2::new(128, 128);
-	let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 	for (x, expected) in [(40, 128), (60, 128), (68, 255), (88, 255)] {
@@ -2624,7 +2624,7 @@ fn background_blurs_inside_a_faded_group_blur_what_the_group_drew_beneath_them()
 	let group = Graphic::Graphic(Box::new(Item::new_from_element(Graphic::RasterCPUList(images)).with_attribute(ATTR_OPACITY, 0.5_f64)));
 
 	let size = UVec2::new(128, 128);
-	let Some(pixels) = render(size, |scene| group.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(pixels) = render(size, |scene| group.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 
@@ -2707,7 +2707,7 @@ fn svgs_blur_an_image_the_gpu_renders_of_what_lies_beneath_glass_over_other_glas
 
 	// The image matches the GPU's own render of what lies beneath: the border blurred within the lower pane and sharp beside it
 	let beneath = Graphic::RasterCPUList(beneath);
-	let Some(pixels) = render(size, |scene| beneath.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(pixels) = render(size, |scene| beneath.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 	let [red, _, blue, _] = image_pixel(64, 32);
@@ -2788,7 +2788,7 @@ fn svgs_blur_images_of_what_lies_beneath_glass_cut_by_its_clipping_artboard_befo
 
 	// The image of what lies beneath the upper pane matches the GPU's own render, where the lower pane blurs only the white the artboard clips to
 	let beneath = artboards(1);
-	let Some(pixels) = render(size, |scene| beneath.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(pixels) = render(size, |scene| beneath.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 	for (x, y) in [(33, 32), (35, 24), (38, 40), (60, 32)] {
@@ -3145,7 +3145,7 @@ fn svg_blend_ifs_in_the_viewport_read_what_lies_beneath_as_displayed_and_as_late
 
 	// The GPU's own render, where the black square is hidden over white
 	let displayed = graphic(vec![white, square(GraphicColor::BLACK)]);
-	let Some(pixels) = render(size, |scene| displayed.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(pixels) = render(size, |scene| displayed.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 
@@ -3241,7 +3241,7 @@ fn background_blurs_in_a_clip_read_what_lies_beneath_them_only_inside_an_offscre
 		// On the GPU, a copy adds to the clip just past the image's right edge, where the blur softens the glass's top edge
 		let clip_coverage = |base: Item<Graphic>| {
 			let graphic = clipped_scene(base);
-			render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())).map(|pixels| pixel(&pixels, size, 32, 16)[3])
+			render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())).map(|pixels| pixel(&pixels, size, 32, 16)[3])
 		};
 		let (Some(with_background_blur), Some(without_background_blur)) = (clip_coverage(base), clip_coverage(base_without_background_blur)) else {
 			continue;
@@ -3970,7 +3970,7 @@ fn captured_box_blurs_hold_their_results_for_svg_however_slight() {
 	let size = UVec2::new(64, 64);
 	let square = Rect::new(20., 20., 40., 40.);
 	let white = Graphic::from(core_types::Color::WHITE);
-	let mut draw_map = |_: usize, scene: &mut VelloSceneBuilder| white.render_to_vello(scene, DAffine2::IDENTITY, &rendering::RenderParams::default().for_pattern());
+	let mut draw_map = |_: usize, scene: &mut VelloSceneBuilder| white.render_to(scene, DAffine2::IDENTITY, &rendering::RenderParams::default().for_pattern());
 	let mut render_through = |operation: EffectOperation, capture: Option<EffectCapture>| {
 		let effects = Effects::from_operations([operation]);
 		render(size, |scene| {
@@ -4973,7 +4973,7 @@ fn medians_work_on_an_images_own_pixels_at_any_zoom() {
 	for zoom in [1., 4.] {
 		let size = UVec2::splat((6. * zoom) as u32);
 		let view = DAffine2::from_scale(DVec2::splat(zoom));
-		let Some(pixels) = render_in_view(size, view, |scene| list.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+		let Some(pixels) = render_in_view(size, view, |scene| list.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 			return;
 		};
 		let center = (3. * zoom) as u32;
@@ -4997,7 +4997,7 @@ fn medians_read_within_an_images_rectangle() {
 	let list = List::new_from_item(item);
 
 	let size = UVec2::splat(10);
-	let Some(pixels) = render(size, |scene| list.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(pixels) = render(size, |scene| list.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 
@@ -5037,7 +5037,7 @@ fn a_median_baked_for_pixel_readers_matches_its_gpu_render() {
 	let size = UVec2::new(width as u32 + 2, height as u32 + 2);
 	let draw = |item: Item<Raster<CPU>>| {
 		let list = List::new_from_item(item);
-		render(size, |scene| list.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()))
+		render(size, |scene| list.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()))
 	};
 	for radius in [2., 20.] {
 		let mut item = image.clone();
@@ -7328,7 +7328,7 @@ fn gpu_and_cpu_differences_in_view(item: core_types::list::Item<graphic_types::r
 	use rendering::{Render, RenderParams};
 
 	let graphic = graphic_types::Graphic::RasterCPU(Box::new(item.clone()));
-	let gpu = render_in_view(size, view, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()))?;
+	let gpu = render_in_view(size, view, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()))?;
 	Some(cpu_differences(&gpu, size, item, view, UVec2::ZERO, size))
 }
 
@@ -7347,7 +7347,7 @@ fn gpu_tiles(items: &[core_types::list::Item<graphic_types::raster_types::Raster
 	});
 	let graphic = graphic_types::Graphic::GraphicList(placed.collect::<List<_>>());
 	let size = UVec2::new(columns, (items.len() as u32).div_ceil(columns)) * tile;
-	let gpu = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()))?;
+	let gpu = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()))?;
 
 	let tiles = (0..items.len()).map(|index| {
 		let origin = origin(index);
@@ -7466,7 +7466,7 @@ fn motion_blurs_lean_alike_on_flipped_and_turned_content_on_the_cpu_gpu_and_svg(
 
 				// SVG draws the item as an image the GPU renders of it, which has to show what the GPU draws in the view
 				let graphic = Graphic::RasterCPU(Box::new(item.clone()));
-				let Some(gpu) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+				let Some(gpu) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 					return;
 				};
 				let mut svg = SvgRender::new();
@@ -7584,7 +7584,7 @@ fn skewed_motion_blurs_move_with_the_contents_origin() {
 	let size = UVec2::new(256, 160);
 	let draw_at = |origin: DVec2| {
 		let graphic = Graphic::Vector(Box::new(square.clone().with_attribute(ATTR_TRANSFORM, DAffine2::from_translation(origin) * skew)));
-		render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()))
+		render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()))
 	};
 
 	let origin = DVec2::new(100., 70.);
@@ -7623,7 +7623,7 @@ fn radial_blurs_reach_as_far_inside_faded_groups_and_from_out_of_view() {
 		gamma: false,
 	};
 	let size = UVec2::new(160, 160);
-	let draw = |graphic: &Graphic, view: DAffine2| render_in_view(size, view, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()));
+	let draw = |graphic: &Graphic, view: DAffine2| render_in_view(size, view, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()));
 
 	// Inside a group of nearly full opacity, a square smears as far as on its own
 	let mut square = Item::new_from_element(Raster::new_cpu(Image::new(1, 1, core_types::Color::WHITE)))
@@ -8017,7 +8017,7 @@ fn warps_paint_as_far_as_their_ellipse_or_square_reaches_past_the_content() {
 
 		// All but pinching inward and wrapping, which gather the content toward the middle, paint more than 5 past the content from (55, 55) to (105, 105) rather than being cut off at its bounds
 		let graphic = graphic_types::Graphic::RasterCPU(Box::new(item));
-		let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+		let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 			return;
 		};
 		let gathers = match &warp {
@@ -8046,7 +8046,7 @@ fn warps_within_the_identity_or_a_collapsed_transform_change_nothing_else_unless
 	let size = UVec2::new(160, 160);
 	let draw = |effects: &[graphic_types::EffectOperation], view: DAffine2| {
 		let graphic = graphic_types::Graphic::RasterCPU(Box::new(patterned_raster(55., effects, 1.)));
-		render_in_view(size, view, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()))
+		render_in_view(size, view, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()))
 	};
 
 	// The identity is a circle 1 across at the image's corner (55, 55), changing nothing past a pixel or two, and a frame collapsed onto a line, even in a turned view, changes nothing at all.
@@ -8309,7 +8309,7 @@ fn motion_blurs_of_negative_distances_smear_as_positive_ones_do_on_the_cpu_and_g
 
 		let draw = |item: &core_types::list::Item<_>| {
 			let graphic = graphic_types::Graphic::RasterCPU(Box::new(item.clone()));
-			render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()))
+			render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()))
 		};
 		let (Some(forward), Some(backward)) = (draw(&positive), draw(&negative)) else { return };
 		assert!(forward == backward, "a line {distance} long at {angle} degrees smears differently backward on the GPU");
@@ -8331,7 +8331,7 @@ fn elliptical_radial_blurs_match_on_the_cpu_and_gpu_whatever_their_transforms_si
 	};
 	let draw = |operation: &EffectOperation| {
 		let graphic = graphic_types::Graphic::RasterCPU(Box::new(patterned_raster(55., std::slice::from_ref(operation), 1.)));
-		render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()))
+		render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()))
 	};
 	// The most two renders differ by in levels of their premultiplied channels
 	let same = |first: &[[u8; 4]], second: &[[u8; 4]]| {
@@ -8398,7 +8398,7 @@ fn bands_read_from_past_the_view_along_their_rows() {
 
 	// Each bent row reads the square from right of the view, so it stays white
 	let size = UVec2::new(100, 1000);
-	let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 	for (x, y) in [0, 510, 999].into_iter().flat_map(|y| (0..size.x).map(move |x| (x, y))) {
@@ -8435,7 +8435,7 @@ fn svgs_draw_warps_on_groups_of_endless_content_as_the_gpu_does_masking_them_onc
 	for effects in [vec![twirl.clone()], vec![half_hidden, twirl], vec![wrap], vec![pinch]] {
 		let group = Item::new_from_element(Graphic::Gradient(gradient.clone())).with_attribute(ATTR_EFFECTS, Effects::from_operations(effects.clone()));
 		let graphic = Graphic::Graphic(Box::new(group));
-		let Some(gpu) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+		let Some(gpu) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 			return;
 		};
 
@@ -8509,7 +8509,7 @@ fn warps_bend_endless_gradients_within_their_circle() {
 	};
 	stamp_effect(&mut twirled, Effect::new(&twirl));
 
-	let draw = |graphic: Graphic| render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()));
+	let draw = |graphic: Graphic| render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()));
 	let (Some(plain), Some(twirled)) = (draw(Graphic::Gradient(gradient)), draw(Graphic::Gradient(twirled))) else {
 		return;
 	};
@@ -8846,7 +8846,7 @@ fn neutral_displacement_maps_keep_content_covering_no_texel_wholly_and_its_blurs
 
 		for before in [None, Some(box_blur.clone())] {
 			let plain = Graphic::Vector(Box::new(strip.clone().with_attribute(ATTR_EFFECTS, Effects::from_operations(before.clone()))));
-			let Some(plain) = render(size, |scene| plain.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+			let Some(plain) = render(size, |scene| plain.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 				return;
 			};
 			let plane = Plane {
@@ -8864,7 +8864,7 @@ fn neutral_displacement_maps_keep_content_covering_no_texel_wholly_and_its_blurs
 				let displaced = Graphic::Vector(Box::new(
 					strip.clone().with_attribute(ATTR_EFFECTS, Effects::from_operations(before.clone().into_iter().chain([displace]))),
 				));
-				let Some(gpu) = render(size, |scene| displaced.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+				let Some(gpu) = render(size, |scene| displaced.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 					return;
 				};
 				let cpu = raster_kernels::resample_kernels::displaced(&plane, |_, _| DVec2::ZERO, &frame, edge_mode);
@@ -8979,7 +8979,7 @@ fn image_displacement_maps_take_their_own_adjustments_and_opacity() {
 	let size = UVec2::new(160, 160);
 	let rendered = |item: Item<Raster<CPU>>| {
 		let graphic = Graphic::RasterCPU(Box::new(item));
-		render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()))
+		render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()))
 	};
 	let Some(actual) = rendered(content(adjusted.clone(), 1.)) else { return };
 	let Some(expected) = rendered(content(inverted, 0.5)) else { return };
@@ -9189,7 +9189,7 @@ fn gpu_image_displacement_maps_draw_as_cpu_images_do() {
 	let rendered = |map: &Graphic| {
 		let displace = x_and_y_displacement((map.clone(), 25.6), (map.clone(), -19.2), GradientSpread::Clear);
 		let graphic = Graphic::RasterCPU(Box::new(patterned_raster(55., &[shadow.clone(), displace], 1.)));
-		render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()))
+		render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()))
 	};
 	let (Some(by_image), Some(by_texture)) = (rendered(&cpu_map), rendered(&gpu_map)) else {
 		return;
@@ -9235,7 +9235,7 @@ fn angled_displacements_match_those_across_and_down_by_the_angles_components() {
 	let size = UVec2::new(160, 160);
 	let gpu = |displace: &EffectOperation| {
 		let graphic = Graphic::RasterCPU(Box::new(checkered_raster(std::slice::from_ref(displace))));
-		render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()))
+		render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()))
 	};
 	let cpu = |displace: &EffectOperation| raster_kernels::evaluate_raster_effects(checkered_raster(std::slice::from_ref(displace))).element().data.clone();
 
@@ -9263,7 +9263,7 @@ fn unwired_displacement_maps_move_nothing_in_either_mode_on_the_cpu_and_gpu() {
 	let size = UVec2::new(160, 160);
 	let rendered = |effects: &[EffectOperation]| {
 		let graphic = Graphic::RasterCPU(Box::new(checkered_raster(effects)));
-		render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()))
+		render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()))
 	};
 	let Some(unmoved) = rendered(&[]) else { return };
 
@@ -9319,7 +9319,7 @@ fn resampling_effects_read_what_lies_beyond_the_view() {
 	for effect in [spin, twirl, polar, pixelate, halftone].into_iter().chain(ripples) {
 		let graphic = Graphic::RasterCPU(Box::new(patterned_raster(20., std::slice::from_ref(&effect), 1.)));
 		let graphic = &graphic;
-		let draw = |offset: f64| move |scene: &mut VelloSceneBuilder| graphic.render_to_vello(scene, DAffine2::from_translation(DVec2::new(-offset, 0.)), &RenderParams::default());
+		let draw = |offset: f64| move |scene: &mut VelloSceneBuilder| graphic.render_to(scene, DAffine2::from_translation(DVec2::new(-offset, 0.)), &RenderParams::default());
 
 		let Some(whole) = render(UVec2::new(96, 96), draw(0.)) else { return };
 		let Some(part) = render(UVec2::new(32, 96), draw(56.)) else { return };
@@ -9419,7 +9419,7 @@ fn render_raster(item: core_types::list::Item<graphic_types::raster_types::Raste
 	use rendering::{Render, RenderParams};
 
 	let graphic = graphic_types::Graphic::RasterCPU(Box::new(item));
-	render_in_view(size, DAffine2::IDENTITY, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()))
+	render_in_view(size, DAffine2::IDENTITY, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()))
 }
 
 #[test]
@@ -10202,7 +10202,7 @@ fn warps_fill_the_corners_of_their_square_in_a_clipped_turned_group() {
 	let graphic = Graphic::GraphicList([base, group].into_iter().collect());
 
 	let size = UVec2::splat(128);
-	let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 	assert_eq!(pixel(&pixels, size, 64, 64), [255, 0, 0, 255], "the unwrapped disc shows over the base");
@@ -10257,11 +10257,11 @@ fn warp_effects_on_a_tilted_canvas_keep_all_they_paint() {
 
 			// The GPU's warp, beside the CPU's warped image drawn plainly through the same view
 			let warped = Graphic::RasterCPU(Box::new(item.clone()));
-			let Some(gpu) = render_in_view(size, view, |scene| warped.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+			let Some(gpu) = render_in_view(size, view, |scene| warped.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 				return;
 			};
 			let evaluated = Graphic::RasterCPU(Box::new(raster_kernels::evaluate_raster_effects(item.clone())));
-			let Some(cpu) = render_in_view(size, view, |scene| evaluated.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+			let Some(cpu) = render_in_view(size, view, |scene| evaluated.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 				return;
 			};
 
@@ -10355,7 +10355,7 @@ fn warp_effects_match_on_the_cpu_and_gpu() {
 
 		let graphic = graphic_types::Graphic::RasterCPU(Box::new(patterned_raster(20., &effects, 1.)));
 		let graphic = &graphic;
-		let draw = |offset: f64| move |scene: &mut VelloSceneBuilder| graphic.render_to_vello(scene, DAffine2::from_translation(DVec2::new(-offset, 0.)), &RenderParams::default());
+		let draw = |offset: f64| move |scene: &mut VelloSceneBuilder| graphic.render_to(scene, DAffine2::from_translation(DVec2::new(-offset, 0.)), &RenderParams::default());
 		let Some(whole) = render(UVec2::new(96, 96), draw(0.)) else { return };
 		let Some(part) = render(UVec2::new(32, 96), draw(56.)) else { return };
 		let premultiplied = |[red, green, blue, alpha]: [u8; 4]| [red, green, blue].map(|channel| channel as f32 * alpha as f32 / 255.).into_iter().chain([alpha as f32]);
@@ -10547,7 +10547,7 @@ fn warp_effects_with_folds_out_past_a_side_clear_what_lies_outside_the_square_be
 	let graphic = Graphic::RasterCPU(Box::new(item));
 
 	let size = UVec2::new(60, 40);
-	let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 
@@ -10569,7 +10569,7 @@ fn warp_effects_clear_content_well_outside_the_bent_square() {
 	let size = UVec2::new(60, 40);
 	let placement = DAffine2::from_cols_array(&[30., 0., 0., 20., 30., 20.]);
 	let graphic = Graphic::RasterCPU(Box::new(one_color_raster(core_types::Color::WHITE, Some((WarpStyle::Flag, 40., placement)))));
-	let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 
@@ -10707,7 +10707,7 @@ fn warp_effects_with_sides_curving_sharply_toward_a_pixel_fade_it() {
 		Effect::new(&warp_effect(WarpStyle::Flag, 100., DAffine2::from_cols_array(&[10., 0., 0., 200., 25.625, 300.75]))),
 	);
 	let graphic = Graphic::RasterCPU(Box::new(item));
-	let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 
@@ -10725,7 +10725,7 @@ fn warp_effects_of_fisheyes_squeezing_the_content_nearly_flat_against_a_side_kee
 	for bend in [59., 60.] {
 		let transform = DAffine2::from_cols_array(&[39., 0., 0., 19., 30.5, 20.25]);
 		let graphic = Graphic::RasterCPU(Box::new(one_color_raster(core_types::Color::WHITE, Some((WarpStyle::Fisheye, bend, transform)))));
-		let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+		let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 			return;
 		};
 		for (x, y) in (0..size.y).flat_map(|y| (0..size.x).map(move |x| (x, y))) {
@@ -10749,7 +10749,7 @@ fn warp_effects_within_slanted_squares_keep_the_content_as_it_is_past_corners_th
 	let mut item = Item::new_from_element(Raster::new_cpu(Image::new(size.x, size.y, core_types::Color::WHITE))).with_attribute(ATTR_TRANSFORM, DAffine2::from_scale(size.as_dvec2()));
 	stamp_effect(&mut item, Effect::new(&warp_effect(WarpStyle::Fisheye, 40., transform)));
 	let graphic = Graphic::RasterCPU(Box::new(item));
-	let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 
@@ -10779,7 +10779,7 @@ fn warp_effects_of_folds_returning_over_a_side_change_smoothly_as_the_side_moves
 			Effect::new(&warp_effect(WarpStyle::Fisheye, 100., DAffine2::from_cols_array(&[39., 0., 0., 19., 30.5, down]))),
 		);
 		let graphic = Graphic::RasterCPU(Box::new(item));
-		render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())).map(|pixels| pixel(&pixels, size, 30, 10)[3])
+		render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())).map(|pixels| pixel(&pixels, size, 30, 10)[3])
 	};
 
 	// Moving the side a fiftieth of a pixel across the pixel's center moves its fade only as far
@@ -10809,7 +10809,7 @@ fn warp_effects_carry_nothing_wholly_outside_a_slanted_or_turned_square() {
 		let graphic = Graphic::RasterCPU(Box::new(item));
 
 		// The patch carries none of the pixel anywhere, and the pixel clears where it lies
-		let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+		let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 			return;
 		};
 		for (x, y) in (0..size.y).flat_map(|y| (0..size.x).map(move |x| (x, y))) {
@@ -10846,7 +10846,7 @@ fn warp_effects_within_the_identity_or_a_collapsed_transform_clear_all_but_a_pix
 	let size = UVec2::new(160, 160);
 	let draw = |effects: &[graphic_types::EffectOperation]| {
 		let graphic = graphic_types::Graphic::RasterCPU(Box::new(patterned_raster(55., effects, 1.)));
-		render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()))
+		render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()))
 	};
 
 	// The identity is a square 1 across at the image's corner (55, 55), clearing all a pixel or two from it, and a square collapsed onto a line clears everything
@@ -10963,11 +10963,11 @@ fn radial_blurs_spin_all_that_earlier_warps_bent_past_a_frame_turned_or_scaled_s
 	let turned = bent_and_spun(size, DAffine2::from_angle(60_f64.to_radians()) * DAffine2::from_scale(size));
 	let (render_size, view) = (UVec2::new(560, 460), DAffine2::from_translation(DVec2::new(200., 100.)));
 	let warped = Graphic::RasterCPU(Box::new(turned.clone()));
-	let Some(gpu) = render_in_view(render_size, view, |scene| warped.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(gpu) = render_in_view(render_size, view, |scene| warped.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 	let evaluated = Graphic::RasterCPU(Box::new(raster_kernels::evaluate_raster_effects(turned)));
-	let Some(cpu) = render_in_view(render_size, view, |scene| evaluated.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(cpu) = render_in_view(render_size, view, |scene| evaluated.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 	let alpha = |pixels: &[[u8; 4]], index: u32| pixel(pixels, render_size, index % render_size.x, index / render_size.x)[3];
@@ -10994,7 +10994,7 @@ fn warp_effects_clear_what_earlier_effects_paint_past_a_slanted_square() {
 		let mut item = patterned_raster(0., &[], 1.).with_attribute(ATTR_TRANSFORM, skewed);
 		effects.iter().for_each(|operation| stamp_effect(&mut item, Effect::new(operation)));
 		let graphic = Graphic::RasterCPU(Box::new(item));
-		render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()))
+		render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()))
 	};
 	let (Some(alone), Some(flagged)) = (draw(std::slice::from_ref(&shadow)), draw(&[shadow.clone(), flag])) else {
 		return;
@@ -11051,7 +11051,7 @@ fn warp_effects_clear_what_a_minimum_grows_past_a_turned_square() {
 			effects.iter().for_each(|operation| stamp_effect(&mut item, Effect::new(operation)));
 			item.set_attribute(ATTR_TRANSFORM, placement);
 			let graphic = Graphic::Vector(Box::new(item));
-			render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()))
+			render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()))
 		};
 		let (Some(alone), Some(flagged)) = (draw(std::slice::from_ref(&minimum)), draw(&[minimum.clone(), flag.clone()])) else {
 			return;
@@ -11098,11 +11098,11 @@ fn warp_effects_leave_what_earlier_warps_bent_before_a_stretch_alike_on_the_cpu_
 
 		// The GPU's warps, beside the CPU's warped image drawn plainly, with pixels four times as wide as the render's
 		let warped = Graphic::RasterCPU(Box::new(item.clone()));
-		let Some(gpu) = render(size, |scene| warped.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+		let Some(gpu) = render(size, |scene| warped.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 			return;
 		};
 		let evaluated = Graphic::RasterCPU(Box::new(raster_kernels::evaluate_raster_effects(item)));
-		let Some(cpu) = render(size, |scene| evaluated.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+		let Some(cpu) = render(size, |scene| evaluated.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 			return;
 		};
 
@@ -11126,7 +11126,7 @@ fn warp_effects_stretched_after_they_bend_keep_their_bend_stretched() {
 	let stretched = DAffine2::from_translation(DVec2::new(160., 40.)) * DAffine2::from_scale(DVec2::new(200., 50.));
 	let graphic = Graphic::RasterCPU(Box::new(patterned_raster(0., std::slice::from_ref(&arc), 1.).with_attribute(ATTR_TRANSFORM, stretched)));
 	let size = UVec2::new(520, 140);
-	let Some(image) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(image) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 
@@ -11390,7 +11390,7 @@ fn a_paint_overlay_beside_a_blend_if_looks_the_same_at_a_full_fill() {
 	};
 
 	let size = UVec2::new(64, 16);
-	let render_item = |fill: f64| render(size, |scene| item(fill).render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()));
+	let render_item = |fill: f64| render(size, |scene| item(fill).render_to(scene, DAffine2::IDENTITY, &RenderParams::default()));
 	let (Some(full), Some(nearly_full)) = (render_item(1.), render_item(0.999)) else { return };
 
 	// The overlay paints at full strength over the content's share, which Blend If reads before it, so only the light end shows
@@ -11519,7 +11519,7 @@ fn blend_ifs_stamped_before_a_transform_fade_everything_the_content_draws_by_wha
 	let graphic = Graphic::RasterCPUList(images);
 
 	let size = UVec2::new(128, 128);
-	let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 
@@ -11598,7 +11598,7 @@ fn flattened_glows_before_a_mask_hide_where_a_blend_if_after_it_hides_the_conten
 		assert!(worst <= 2, "{kinds:?} differs between the CPU and GPU by up to {worst} levels");
 
 		let graphic = Graphic::RasterCPU(Box::new(item));
-		let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+		let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 			return;
 		};
 		assert_eq!(pixel(&pixels, size, 65, 70)[3], 0, "{kinds:?}: the glow hides with the dark half: {:?}", pixel(&pixels, size, 65, 70));
@@ -11642,7 +11642,7 @@ fn color_overlays_before_a_mask_paint_the_colors_a_blend_if_after_it_reads_on_ev
 	];
 
 	for (name, graphic) in contents {
-		let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+		let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 			return;
 		};
 		for (x, y) in [(60, 60), (80, 80), (100, 90)] {
@@ -11710,7 +11710,7 @@ fn clipping_bases_clip_alike_with_a_blend_if_before_or_after_their_mask() {
 		for (order, operations) in orders {
 			let graphic = clipped_scene(&operations);
 			let size = UVec2::splat(120);
-			let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+			let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 				return;
 			};
 			for (x, y) in [(40, 45), (80, 45)] {
@@ -11794,7 +11794,7 @@ fn blend_ifs_beneath_within_a_group_clipping_base_shape_no_clip() {
 		// In the top half, where the white lies beneath the gray, the clip is opaque
 		let graphic = clipped_scene(operations);
 		let size = UVec2::splat(120);
-		let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+		let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 			continue;
 		};
 		for (x, y) in [(40, 45), (80, 45)] {
@@ -11888,7 +11888,7 @@ fn blend_ifs_in_a_clip_read_what_lies_beneath_them_only_inside_an_offscreen_rend
 		// On the GPU, the half-white beneath the gray hides half of it where it's read
 		let clip_coverage = |base: Item<Graphic>| {
 			let graphic = clipped_scene(base);
-			render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())).map(|pixels| pixel(&pixels, size, 32, 32)[3])
+			render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())).map(|pixels| pixel(&pixels, size, 32, 32)[3])
 		};
 		let (Some(with_blend_if), Some(without_blend_if)) = (clip_coverage(base), clip_coverage(base_without_blend_if)) else {
 			continue;
@@ -11953,7 +11953,7 @@ fn masked_radius_blurs_after_a_blend_if_blur_the_full_strength_content_alike_on_
 	let Some(worst) = gpu_and_cpu_difference(item.clone(), size) else { return };
 	assert!(worst <= 3, "the CPU and GPU differ by up to {worst} levels");
 	let graphic = Graphic::RasterCPU(Box::new(item.clone()));
-	let Some(gpu) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(gpu) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 	assert_eq!(pixel(&gpu, size, 44, 44), [255, 0, 0, 255], "the GPU paints the hidden square red");
@@ -12008,7 +12008,7 @@ fn color_and_gradient_paints_fade_by_their_own_blend_ifs_on_the_gpu() {
 		let square = filled_square(paint);
 		render(size, |scene| {
 			scene.fill(Fill::NonZero, Affine::IDENTITY, Color::WHITE, None, &Rect::new(0., 0., 64., 64.));
-			square.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default());
+			square.render_to(scene, DAffine2::IDENTITY, &RenderParams::default());
 		})
 	};
 
@@ -12151,7 +12151,7 @@ fn endless_layers_given_edges_by_a_mask_read_nothing_beneath_them_on_the_gpu_or_
 	let size = UVec2::new(64, 64);
 	let [color, gradient, _] = over_black(&[mask, blend_if]);
 	for (name, list) in [color, gradient] {
-		let Some(pixels) = render(size, |scene| list.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+		let Some(pixels) = render(size, |scene| list.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 			return;
 		};
 		assert_eq!(pixel(&pixels, size, 32, 32), [255, 0, 0, 255], "the GPU shows the masked {name}");
@@ -12218,7 +12218,7 @@ fn endless_layers_fade_by_blend_ifs_reading_each_effect_run_as_the_runs_before_i
 		let red = Item::new_from_element(Raster::new_cpu(Image::new(1, 1, GraphicColor::RED))).with_attribute(ATTR_TRANSFORM, DAffine2::from_scale(DVec2::splat(32.)));
 		let mut list = List::new_from_element(Graphic::from(red));
 		list.push(Item::new_from_element(layer.clone()));
-		render(size, |scene| list.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default()))
+		render(size, |scene| list.render_to(scene, DAffine2::IDENTITY, &RenderParams::default()))
 	};
 	for ((name, scaled), (_, unscaled)) in layers(2.).into_iter().zip(layers(1.)) {
 		let (Some(scaled_pixels), Some(unscaled_pixels)) = (render_over_red(&scaled), render_over_red(&unscaled)) else {
@@ -12257,7 +12257,7 @@ fn endless_layers_fade_by_blend_ifs_reading_each_effect_run_as_the_runs_before_i
 		assert!(worst <= 3, "the {name} differs between the CPU and GPU by up to {worst} levels");
 
 		let graphic = Graphic::RasterCPU(Box::new(raster));
-		let Some(pixels) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+		let Some(pixels) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 			return;
 		};
 		let [_, _, blue, shown] = pixel(&pixels, size, 80, 80);
@@ -12412,7 +12412,7 @@ fn layers_in_modes_vello_lacks_blend_onto_partly_covering_backdrops_as_on_the_cp
 			let mut list = List::new_from_item(leveled_image(UVec2::ZERO, size, blend_backdrop_level));
 			list.push(content);
 			let graphic = Graphic::RasterCPUList(list);
-			let Some(gpu) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+			let Some(gpu) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 				return;
 			};
 
@@ -12481,7 +12481,7 @@ fn darker_and_lighter_color_layers_pick_whole_colors_by_luma_on_the_gpu() {
 		let mut list = List::new_from_item(leveled_image(UVec2::ZERO, size, blue));
 		list.push(leveled_image(UVec2::splat(8), UVec2::splat(16), gray).with_attribute(ATTR_BLEND_MODE, blend_mode));
 		let graphic = Graphic::RasterCPUList(list);
-		let Some(gpu) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+		let Some(gpu) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 			return;
 		};
 		let picked = pixel(&gpu, size, 16, 16);
@@ -12660,7 +12660,7 @@ fn color_dodge_layers_blending_natively_fade_by_their_fill_in_their_first_effect
 	let mut list = List::new_from_item(leveled_image(UVec2::ZERO, size, |_, _| [77, 77, 77, 255]));
 	list.push(content);
 	let graphic = Graphic::RasterCPUList(list);
-	let Some(gpu) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(gpu) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 
@@ -12688,7 +12688,7 @@ fn layers_in_modes_vello_lacks_blend_only_onto_what_their_faded_group_drew() {
 	let mut list = List::new_from_item(Item::new_from_element(Graphic::RasterCPUList(List::new_from_item(leveled_image(UVec2::ZERO, size, white)))));
 	list.push(group);
 	let graphic = Graphic::GraphicList(list);
-	let Some(gpu) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(gpu) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 
@@ -12704,7 +12704,7 @@ fn layers_in_modes_vello_lacks_blend_only_onto_what_their_faded_group_drew() {
 	let mut list = List::new_from_item(Item::new_from_element(Graphic::RasterCPUList(List::new_from_item(leveled_image(UVec2::ZERO, size, dark_blue)))));
 	list.push(Item::new_from_element(Graphic::RasterCPUList(List::new_from_item(leveled_image(UVec2::splat(12), UVec2::splat(24), gray)))).with_attribute(ATTR_BLEND_MODE, BlendMode::LinearDodge));
 	let graphic = Graphic::GraphicList(list);
-	let Some(gpu) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(gpu) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 	let shown = premultiplied_gamma(pixel(&gpu, size, 24, 24));
@@ -12734,7 +12734,7 @@ fn blend_ifs_fade_a_layer_once_it_blends_by_a_mode_vello_lacks() {
 	let mut list = List::new_from_item(leveled_image(UVec2::ZERO, size, columns));
 	list.push(content);
 	let graphic = Graphic::RasterCPUList(list);
-	let Some(gpu) = render(size, |scene| graphic.render_to_vello(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
+	let Some(gpu) = render(size, |scene| graphic.render_to(scene, DAffine2::IDENTITY, &RenderParams::default())) else {
 		return;
 	};
 
@@ -12778,11 +12778,11 @@ fn native_glyph_runs_match_outlined_text() {
 	let render_params = RenderParams::default();
 	let Some(native) = render(size, |scene| {
 		assert!(scene.can_draw_glyphs(), "renders through the executor draw glyph runs natively");
-		text.render_to_vello(scene, DAffine2::IDENTITY, &render_params);
+		text.render_to(scene, DAffine2::IDENTITY, &render_params);
 	}) else {
 		return;
 	};
-	let Some(reference) = render(size, |scene| outlined.render_to_vello(scene, DAffine2::IDENTITY, &render_params)) else {
+	let Some(reference) = render(size, |scene| outlined.render_to(scene, DAffine2::IDENTITY, &render_params)) else {
 		return;
 	};
 
@@ -12831,10 +12831,10 @@ fn native_glyph_runs_paint_like_outlined_text() {
 	let text = List::new_from_item(text);
 
 	let render_params = RenderParams::default();
-	let Some(native) = render(size, |scene| text.render_to_vello(scene, DAffine2::IDENTITY, &render_params)) else {
+	let Some(native) = render(size, |scene| text.render_to(scene, DAffine2::IDENTITY, &render_params)) else {
 		return;
 	};
-	let Some(reference) = render(size, |scene| outlined.render_to_vello(scene, DAffine2::IDENTITY, &render_params)) else {
+	let Some(reference) = render(size, |scene| outlined.render_to(scene, DAffine2::IDENTITY, &render_params)) else {
 		return;
 	};
 
