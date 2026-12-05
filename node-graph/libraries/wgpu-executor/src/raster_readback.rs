@@ -1,5 +1,5 @@
-use crate::{BakeError, WgpuExecutor};
 use crate::texture_conversion::download_row_bytes;
+use crate::{BakeError, WgpuExecutor};
 use core_types::blending::BlendMode;
 use core_types::list::{ATTR_EFFECTS, Item, List};
 use core_types::transform::Footprint;

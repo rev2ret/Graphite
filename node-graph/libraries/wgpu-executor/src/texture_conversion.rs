@@ -117,7 +117,10 @@ impl RasterGpuToRasterCpuConverter {
 		};
 
 		let Ok(map_result) = map_result else {
-			return Err(DownloadError::Canceled { width: self.width, height: self.height });
+			return Err(DownloadError::Canceled {
+				width: self.width,
+				height: self.height,
+			});
 		};
 		map_result?;
 
@@ -263,7 +266,11 @@ impl WgpuExecutor {
 		let buffer = download_buffer(self, width, height);
 		let (validation, out_of_memory) = (validation.pop(), out_of_memory.pop());
 		if let Some(error) = validation.await.or(out_of_memory.await) {
-			return Err(DownloadError::BufferUnmade { width, height, reason: error.to_string() });
+			return Err(DownloadError::BufferUnmade {
+				width,
+				height,
+				reason: error.to_string(),
+			});
 		}
 
 		let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
