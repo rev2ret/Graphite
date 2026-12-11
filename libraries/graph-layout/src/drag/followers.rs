@@ -1,100 +1,110 @@
 use super::mover::Mover;
+use crate::connections::WiresByNode;
 use crate::graph::LAYER_BOTTOM_GAP;
 use crate::per_node::PerNode;
-use crate::{NodeIndex, Placement};
+use crate::{Graph, NodeIndex, Placement};
 use glam::IVec2;
 
 pub(super) struct Snapshot {
-	placements: PerNode<Placement>,
-	positions: PerNode<IVec2>,
+	pub(super) positions: PerNode<IVec2>,
+	pub(super) owners: PerNode<Option<NodeIndex>>,
+	pub(super) shared: PerNode<bool>,
+}
+
+/// Where a node is to end up once a drag step has moved the nodes it moves.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Want {
+	/// At this position, where the step moved it.
+	At(IVec2),
+	/// As far from where it was drawn as this dragged node carrying it moved.
+	WithCarrier(NodeIndex),
+	/// As far from where it was drawn as its owner moved if that owner is kept, or else where it was drawn.
+	WithOwnerIfKept,
+	/// Where it was drawn, unless it is a layer and the layer above it pushes it down.
+	WhereItWas,
+	/// As far from where it was drawn as the first of its readers that moved.
+	WithReaders,
+}
+
+pub(super) struct Settling<'a> {
+	pub(super) before: &'a Snapshot,
+	pub(super) wants: PerNode<Option<Want>>,
+	pub(super) kept: &'a PerNode<bool>,
 }
 
 impl Mover {
 	pub(super) fn snapshot(&mut self) -> Snapshot {
-		let positions = self.layout().positions.clone();
-		let placements = PerNode::from_fn(&self.graph, |node| self.graph[node].placement);
-		Snapshot { placements, positions }
-	}
-
-	pub(super) fn restore_followers(&mut self, before: &Snapshot, kept: &PerNode<bool>) {
-		let followers = self.followers(before, kept);
-		let mut pushed = PerNode::filled(&self.graph, None);
-		for node in followers.indices().filter(|node| followers[*node]) {
-			self.restore_follower(node, &followers, &before.positions, &mut pushed);
+		let layout = self.layout();
+		Snapshot {
+			positions: layout.positions.clone(),
+			owners: layout.owners.clone(),
+			shared: layout.shared.clone(),
 		}
 	}
 
-	fn followers(&mut self, before: &Snapshot, kept: &PerNode<bool>) -> PerNode<bool> {
-		let (graph, layout) = self.graph_and_layout();
-		PerNode::from_fn(graph, |node| {
-			let placement = graph[node].placement;
-			let unchanged = placement == before.placements[node];
-			let was_relative = matches!(before.placements[node], Placement::Relative(_));
-			let is_relative = matches!(placement, Placement::Relative(_));
-			kept[node] && is_relative && (unchanged || !was_relative) && layout.positions[node] != before.positions[node]
-		})
-	}
+	/// Places each node where it wants to be, readers before the nodes they feed. Each round places, against one layout, the nodes with no reader
+	/// moved this round, directly or through other nodes, and leaves the rest for the next round. O(r × n) for r rounds, usually one or two.
+	pub(super) fn settle(&mut self, settling: &Settling) {
+		let Settling { before, wants, kept } = settling;
+		let ranks = self.readers_first_ranks();
+		let mut in_order: Vec<NodeIndex> = self.graph.node_indices().collect();
+		in_order.sort_by_key(|node| ranks[*node]);
 
-	fn restore_follower(&mut self, node: NodeIndex, followers: &PerNode<bool>, positions_before: &PerNode<IVec2>, pushed: &mut PerNode<Option<IVec2>>) -> IVec2 {
-		if let Some(push) = pushed[node] {
-			return push;
-		}
-		pushed[node] = Some(IVec2::ZERO);
+		let mut pending = PerNode::from_fn(&self.graph, |node| wants[node].is_some());
+		for _ in 0..=self.graph.nodes.len() {
+			let mut moved_or_waiting = PerNode::filled(&self.graph, false);
+			let mut placements = Vec::new();
 
-		let following_readers: Vec<NodeIndex> = self.readers.of(&self.graph, node).map(|wire| wire.target).filter(|reader| followers[*reader]).collect();
-		let pushed_by_readers = following_readers
-			.into_iter()
-			.map(|reader| self.restore_follower(reader, followers, positions_before, pushed))
-			.fold(IVec2::ZERO, IVec2::max);
+			let (graph, readers, layout) = self.parts();
+			for &node in &in_order {
+				if readers.of(graph, node).any(|wire| moved_or_waiting[wire.target]) {
+					moved_or_waiting[node] = true;
+					continue;
+				}
+				let Some(want) = wants[node].filter(|_| pending[node]) else { continue };
+				pending[node] = false;
 
-		let shift = positions_before[node] + pushed_by_readers - self.position(node);
-		let shifted = self.graph[node].placement.shifted(shift);
-		let clear = self.clear_of_the_layer_above(node, shifted);
-		self.set_placement(node, clear);
+				let displacement_of = |other: NodeIndex| layout.positions[other] - before.positions[other];
+				let target = before.positions[node]
+					+ match want {
+						Want::At(target) => target - before.positions[node],
+						Want::WithCarrier(carrier) => displacement_of(carrier),
+						Want::WithOwnerIfKept => before.owners[node].filter(|owner| kept[*owner]).map_or(IVec2::ZERO, displacement_of),
+						Want::WhereItWas => IVec2::ZERO,
+						Want::WithReaders => readers.of(graph, node).map(|wire| displacement_of(wire.target)).find(|shift| *shift != IVec2::ZERO).unwrap_or_default(),
+					};
+				if layout.positions[node] == target {
+					continue;
+				}
 
-		let push = pushed_by_readers + clear.stored_offset() - shifted.stored_offset();
-		pushed[node] = Some(push);
-		push
-	}
+				let placement = match graph[node].placement {
+					Placement::Absolute(_) => Placement::Absolute(target),
+					Placement::Relative(_) => clear_of_the_layer_above(graph, readers, node, layout.owners[node], Placement::Relative(target - layout.anchors[node])),
+				};
+				if placement != graph[node].placement {
+					placements.push((node, placement));
+					moved_or_waiting[node] = true;
+				}
+			}
 
-	pub(super) fn carry_along(&mut self, before: &Snapshot, carried: &PerNode<bool>) {
-		let mut shifts = PerNode::filled(&self.graph, None);
-		for node in carried.indices().filter(|node| carried[*node]) {
-			self.carry(node, carried, &before.positions, &mut shifts);
-		}
-	}
-
-	fn carry(&mut self, node: NodeIndex, carried: &PerNode<bool>, positions_before: &PerNode<IVec2>, shifts: &mut PerNode<Option<IVec2>>) -> IVec2 {
-		if let Some(shift) = shifts[node] {
-			return shift;
-		}
-		shifts[node] = Some(IVec2::ZERO);
-
-		let readers: Vec<NodeIndex> = self.readers.of(&self.graph, node).map(|wire| wire.target).collect();
-		let mut shift = IVec2::ZERO;
-		for reader in readers {
-			shift = if carried[reader] {
-				self.carry(reader, carried, positions_before, shifts)
-			} else {
-				self.position(reader) - positions_before[reader]
-			};
-			if shift != IVec2::ZERO {
-				break;
+			if placements.is_empty() && !pending.iter().any(|pending| *pending) {
+				return;
+			}
+			for (node, placement) in placements {
+				self.set_placement(node, placement);
 			}
 		}
-
-		let shifted = self.graph[node].placement.shifted(shift);
-		self.set_placement(node, shifted);
-		shifts[node] = Some(shift);
-		shift
 	}
+}
 
-	fn clear_of_the_layer_above(&self, node: NodeIndex, placement: Placement) -> Placement {
-		let Placement::Relative(offset) = placement else { return placement };
-		let layer_above = self.readers.of(&self.graph, node).find(|wire| self.graph.feeds_stack(wire)).map(|wire| wire.target);
-		let Some(layer_above) = layer_above.filter(|_| offset.x == 0) else { return placement };
+/// Keeps a layer stacked below the layer owning it from being placed over that layer, pushing it down instead.
+fn clear_of_the_layer_above(graph: &Graph, readers: &WiresByNode, node: NodeIndex, owner: Option<NodeIndex>, placement: Placement) -> Placement {
+	let Placement::Relative(offset) = placement else { return placement };
+	let layer_above = readers.of(graph, node).find(|wire| graph.feeds_stack(wire) && Some(wire.target) == owner).map(|wire| wire.target);
+	let Some(layer_above) = layer_above.filter(|_| offset.x == 0 && graph[node].is_layer()) else {
+		return placement;
+	};
 
-		let lowest_free_row = self.graph[layer_above].size.y + LAYER_BOTTOM_GAP;
-		Placement::Relative(IVec2::new(0, offset.y.max(lowest_free_row)))
-	}
+	let lowest_free_row = graph[layer_above].size.y + LAYER_BOTTOM_GAP;
+	Placement::Relative(IVec2::new(0, offset.y.max(lowest_free_row)))
 }
